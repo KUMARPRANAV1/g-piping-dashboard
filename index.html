@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AG Piping Front Analysis Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f4f6f9; --surface-1:#ffffff; --surface-2:#f0f2f5; --border:#dfe3e8;
+  --text-primary:#191919; --text-secondary:#5f6670; --grid:#e8ebef;
+  --accent:#1b64be; --accent-soft:#e3eefc;
+  --series-1:#257de0; --series-2:#f47230; --series-3:#00b894; --series-4:#f2a600;
+  --series-5:#ee7fac; --series-6:#008a17; --series-7:#6a4ce2; --series-8:#ec4647;
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d;
+  --good-text:#006c10; --critical-text:#b3292a;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#111214; --surface-1:#191919; --surface-2:#222326; --border:#33353a;
+  --text-primary:#efefef; --text-secondary:#9c9c9c; --grid:#2c2e32;
+  --accent:#519ced; --accent-soft:#1d2a3b;
+  --series-1:#338ced; --series-2:#e76624; --series-3:#00a888; --series-4:#d28e05;
+  --series-5:#e24d8b; --series-6:#0aac23; --series-7:#9887ef; --series-8:#eb6263;
+  --good-text:#4cd264; --critical-text:#ff8a8a;
+  --shadow:none;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text-primary);font-size:14px;line-height:1.45}
+header{background:linear-gradient(120deg,#0e3d7e,#1b64be);color:#fff;padding:18px 28px 16px}
+:root[data-theme="dark"] header{background:linear-gradient(120deg,#0b2447,#123d73)}
+.hrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between}
+h1{margin:0;font-size:22px;font-weight:650;letter-spacing:.2px}
+h1[contenteditable]:focus,.sub[contenteditable]:focus{outline:2px dashed rgba(255,255,255,.6);outline-offset:3px}
+.sub{opacity:.85;font-size:13px;margin-top:3px}
+.hbtns{display:flex;gap:8px;flex-wrap:wrap}
+button,.btn{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary);padding:7px 13px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--accent)}
+header button,header .btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+header button:hover,header .btn:hover{background:rgba(255,255,255,.22);border-color:#fff}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+main{padding:20px 28px 40px;max-width:1500px;margin:0 auto}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:16px 18px}
+.card h2{margin:0 0 2px;font-size:15px;font-weight:650}
+.card .hint{color:var(--text-secondary);font-size:12.5px;margin:0 0 10px}
+/* upload */
+#drop{border:2px dashed var(--border);border-radius:12px;padding:18px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:var(--surface-1)}
+#drop.over{border-color:var(--accent);background:var(--accent-soft)}
+#drop .ico{font-size:30px}
+#drop .txt{flex:1;min-width:240px}
+#drop .txt b{font-size:15px}
+#fileInfo{color:var(--text-secondary);font-size:12.5px;margin-top:2px}
+.src-badge{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-weight:600;margin-left:6px}
+select,input[type=text],input[type=number],input[type=search]{font:inherit;font-size:13px;padding:6px 9px;border-radius:7px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary)}
+/* mapping */
+details#mapBox{margin-top:14px}
+details#mapBox summary{cursor:pointer;font-weight:600;padding:2px 0}
+.mapgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 16px;margin-top:12px}
+.mapgrid label{display:flex;flex-direction:column;font-size:12px;color:var(--text-secondary);gap:4px}
+.mapgrid select{width:100%}
+.maprow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--text-secondary)}
+/* filters */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0}
+.filters label{display:flex;flex-direction:column;font-size:11.5px;color:var(--text-secondary);gap:3px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.filters select{min-width:150px}
+.filters input[type=search]{min-width:220px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:6px 12px;background:var(--surface-1)}
+.seg button.on{background:var(--accent);color:#fff}
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.kpi .lbl{font-size:12px;color:var(--text-secondary);font-weight:600}
+.kpi .val{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .foot{font-size:12px;color:var(--text-secondary);margin-top:2px}
+.kpi .bar{height:5px;border-radius:4px;background:var(--surface-2);margin-top:9px;overflow:hidden}
+.kpi .bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.kpi.good .bar i{background:var(--good)} .kpi.crit .bar i{background:var(--critical)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:20px}
+.tag.ok{color:var(--good-text);background:rgba(10,172,35,.12)}
+.tag.hold{color:var(--critical-text);background:rgba(220,60,61,.12)}
+.tag.oth{color:var(--text-secondary);background:var(--surface-2)}
+/* charts */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+.chartbox{position:relative;height:320px}
+.chartbox.tall{height:380px}
+.empty{color:var(--text-secondary);font-size:13px;padding:40px 0;text-align:center}
+.pivotctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:12.5px;color:var(--text-secondary)}
+/* table */
+.tblwrap{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface-2);font-weight:650;cursor:pointer;user-select:none;z-index:1}
+th:hover{color:var(--accent)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover{background:var(--accent-soft)}
+.tblbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pager{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--text-secondary)}
+.pivtbl{margin-top:10px;max-height:220px}
+footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px 0 30px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#191919;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+:root[data-theme="dark"] .toast{background:#efefef;color:#191919}
+@media print{
+  header .hbtns,#uploadCard,.filters,.pager,.tblbar button,#pivotCard .pivotctl{display:none!important}
+  body{background:#fff} .card,.kpi{box-shadow:none;break-inside:avoid}
+  .tblwrap{max-height:none;overflow:visible}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div>
+      <h1 id="title" contenteditable="true" spellcheck="false">AG Piping Front Analysis Dashboard</h1>
+      <div class="sub" id="subtitle" contenteditable="true" spellcheck="false">Above-ground piping · Work-front availability, holds &amp; progress · Click to edit title</div>
+    </div>
+    <div class="hbtns">
+      <button id="btnTheme" title="Toggle dark mode">◐ Theme</button>
+      <button id="btnPrint" title="Print or save as PDF">⎙ Print / PDF</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- Upload -->
+  <section class="card" id="uploadCard">
+    <div id="drop">
+      <div class="ico">📊</div>
+      <div class="txt">
+        <b>Load your Excel sheet</b> <span class="src-badge" id="srcBadge">Sample data</span>
+        <div id="fileInfo">Drag &amp; drop an .xlsx / .xls / .csv here, or choose a file. The file is read only in this browser and is not uploaded anywhere.</div>
+      </div>
+      <label class="btn primary" for="file">📂 Choose Excel file</label>
+      <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv" hidden>
+      <button id="btnSample">Load sample data</button>
+    </div>
+
+    <details id="mapBox">
+      <summary>⚙ Sheet &amp; column mapping <span id="mapStatus" style="font-weight:400;color:var(--text-secondary)"></span></summary>
+      <div class="maprow">
+        <label>Sheet <select id="sheetSel"></select></label>
+        <label>Header row <input type="number" id="hdrRow" min="1" value="1" style="width:70px"></label>
+        <span>Columns are auto-detected from header names. Change any that are wrong; leave "— none —" if the column isn't in your sheet.</span>
+      </div>
+      <div class="mapgrid" id="mapGrid"></div>
+      <div class="maprow">
+        <label>Value counted as <b>front available</b> (status column contains) <input type="text" id="okWords" value="avail, clear, ready, released, yes, ok, open, front"></label>
+        <label>Value counted as <b>hold</b> (status column contains) <input type="text" id="holdWords" value="hold, not, no, constraint, pending, block"></label>
+      </div>
+    </details>
+  </section>
+
+  <!-- Filters -->
+  <div class="filters" id="filters">
+    <label>Area / CWA<select id="fArea"></select></label>
+    <label>Subcontractor<select id="fSub"></select></label>
+    <label>Front status<select id="fStatus"></select></label>
+    <label>Hold reason<select id="fReason"></select></label>
+    <label>Search<input type="search" id="fSearch" placeholder="Line no, ISO, any text…"></label>
+    <label>Measure
+      <span class="seg" id="measureSeg"><button data-m="id" class="on">Inch-dia</button><button data-m="count">ISO count</button></span>
+    </label>
+    <button id="btnReset">↺ Reset filters</button>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpis" id="kpis"></div>
+
+  <!-- Charts -->
+  <div class="grid2">
+    <section class="card">
+      <h2>Area-wise front status</h2>
+      <p class="hint" id="h1hint">Front available vs hold, by area</p>
+      <div class="chartbox tall"><canvas id="cArea"></canvas></div>
+    </section>
+    <section class="card">
+      <h2>Hold reasons (constraints)</h2>
+      <p class="hint" id="h2hint">What is blocking the front, largest first</p>
+      <div class="chartbox tall"><canvas id="cReason"></canvas></div>
+    </section>
+    <section class="card">
+      <h2>Area-wise progress</h2>
+      <p class="hint">Fabrication % and erection % of scope inch-dia</p>
+      <div class="chartbox"><canvas id="cProg"></canvas></div>
+    </section>
+    <section class="card">
+      <h2>Workable front balance by subcontractor</h2>
+      <p class="hint">Front available but not yet erected — what each agency can execute now</p>
+      <div class="chartbox"><canvas id="cSub"></canvas></div>
+    </section>
+  </div>
+
+  <!-- Pivot -->
+  <section class="card" id="pivotCard" style="margin-bottom:16px">
+    <h2>Custom analysis</h2>
+    <p class="hint">Group by any column of your sheet and total any numeric column — works even if the mapping above doesn't fit your layout.</p>
+    <div class="pivotctl">
+      Group by <select id="pvGroup"></select>
+      Value <select id="pvVal"></select>
+      Sort <select id="pvSort"><option value="desc">Largest first</option><option value="asc">Smallest first</option><option value="name">A → Z</option></select>
+      Show top <select id="pvTop"><option>10</option><option selected>15</option><option>25</option><option value="9999">All</option></select>
+    </div>
+    <div class="chartbox"><canvas id="cPivot"></canvas></div>
+    <div class="tblwrap pivtbl"><table id="pvTable"></table></div>
+  </section>
+
+  <!-- Table -->
+  <section class="card">
+    <div class="tblbar">
+      <div><h2>Line / ISO detail</h2><p class="hint" id="tblHint" style="margin:0"></p></div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="btnCsv">⬇ Export filtered CSV</button>
+        <button id="btnXlsx">⬇ Export filtered Excel</button>
+      </div>
+    </div>
+    <div class="tblwrap"><table id="tbl"></table></div>
+    <div class="pager" style="margin-top:10px">
+      <button id="pPrev">‹ Prev</button><span id="pInfo"></span><button id="pNext">Next ›</button>
+      <span style="margin-left:12px">Rows per page</span>
+      <select id="pSize"><option>25</option><option selected>50</option><option>100</option><option value="100000">All</option></select>
+    </div>
+  </section>
+</main>
+<footer>AG Piping Front Analysis Dashboard · data stays in your browser · <span id="stamp"></span></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- storage helpers (safe) ---------- */
+const store = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+const $ = s => document.querySelector(s);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600); }
+const fmt = n => (n==null||isNaN(n))?'–':Math.round(n).toLocaleString('en-IN');
+const fmt1 = n => (n==null||isNaN(n))?'–':(Math.round(n*10)/10).toLocaleString('en-IN');
+const pct = (a,b) => b>0 ? a/b*100 : 0;
+const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- field definitions & auto-detect keywords ---------- */
+const FIELDS = [
+  {key:'area',   label:'Area / CWA / Unit',            kw:['cwa','area','unit','zone','location','plot','sub area','subarea','module']},
+  {key:'subcon', label:'Subcontractor / Agency',       kw:['subcon','sub-con','sub con','contractor','agency','vendor','sc name']},
+  {key:'line',   label:'Line number',                  kw:['line no','line number','line_no','lineno','line']},
+  {key:'iso',    label:'ISO / Drawing number',         kw:['iso no','isometric','iso','drawing','dwg']},
+  {key:'size',   label:'Size (inch)',                  kw:['size','nps','dia (in','nb']},
+  {key:'scope',  label:'Scope inch-dia (total ID)',    kw:['total id','scope id','total inch','scope inch','inch dia','inch-dia','id total','total dia','id','dia inch','scope']},
+  {key:'front',  label:'Front available inch-dia',     kw:['front available id','front id','available id','front avail','workfront id','front available']},
+  {key:'fab',    label:'Fabricated inch-dia',          kw:['fabricated','fab id','fabrication','fab done','fab']},
+  {key:'erect',  label:'Erected inch-dia',             kw:['erected','erection','erect id','erect']},
+  {key:'status', label:'Front status (Available / Hold)', kw:['front status','status','front','workfront','clearance']},
+  {key:'reason', label:'Hold reason / constraint',     kw:['hold reason','reason','constraint','remark','hindrance','issue','bottleneck','hold']}
+];
+const NUMERIC = new Set(['size','scope','front','fab','erect']);
+
+/* ---------- state ---------- */
+let RAW = { headers:[], rows:[] };      // rows: array of objects keyed by header
+let WB = null, SOURCE = 'Sample data';
+let MAP = {};                             // field key -> header name or ''
+let DATA = [];                            // normalized rows
+let measure = 'id';
+let sortCol = null, sortDir = 1, page = 1;
+const charts = {};
+
+/* ---------- sample data (deterministic) ---------- */
+function makeSample(){
+  let s = 42; const r = () => (s = (s*16807)%2147483647)/2147483647;
+  const pick = a => a[Math.floor(r()*a.length)];
+  const areas = ['CWA-01 Reactor','CWA-02 Compressor','CWA-03 Pipe Rack-A','CWA-04 Pipe Rack-B','CWA-05 Utilities','CWA-06 Flare','CWA-07 Tank Farm','CWA-08 Cooling Tower'];
+  const subs  = ['Agency A','Agency B','Agency C','Agency D'];
+  const reasons = ['Structure not erected','Material shortage – pipe','Material shortage – fittings/valves','Pipe supports not available','Equipment not erected','Engineering hold (IFC rev)','Scaffolding / access','Permit / clearance'];
+  const rw = [8,6,5,5,4,3,2,1];
+  const wpick = () => { let t=rw.reduce((a,b)=>a+b), x=r()*t; for(let i=0;i<rw.length;i++){ x-=rw[i]; if(x<=0) return reasons[i]; } return reasons[0]; };
+  const sizes=[0.75,1,1.5,2,3,4,6,8,10,12,14,16,18,24];
+  const headers=['CWA','Sub Area','Line No','ISO No','Size (in)','Total ID','Fabricated ID','Erected ID','Front Status','Hold Reason','Agency'];
+  const rows=[];
+  areas.forEach((a,ai)=>{
+    const n = 38 + Math.floor(r()*30);
+    const availBias = [0.78,0.55,0.85,0.7,0.62,0.4,0.5,0.66][ai];
+    for(let i=0;i<n;i++){
+      const size = pick(sizes);
+      const joints = 4 + Math.floor(r()*22);
+      const id = Math.round(size*joints*10)/10;
+      const avail = r() < availBias;
+      const fab = Math.round(id * (avail ? 0.55+r()*0.45 : r()*0.6)*10)/10;
+      const erect = avail ? Math.round(fab * (0.2+r()*0.75)*10)/10 : Math.round(fab*r()*0.15*10)/10;
+      const area = a.split(' ')[0];
+      rows.push({
+        'CWA': a, 'Sub Area': area+'-'+(1+Math.floor(r()*3)),
+        'Line No': `${size}"-P-${(1000+ai*100+i)}-A1A`, 'ISO No': `ISO-${area.slice(4)}-${String(i+1).padStart(3,'0')}`,
+        'Size (in)': size, 'Total ID': id, 'Fabricated ID': fab, 'Erected ID': erect,
+        'Front Status': avail ? 'Front Available' : 'Hold',
+        'Hold Reason': avail ? '' : wpick(),
+        'Agency': subs[(ai + (r()<0.3?1:0)) % subs.length]
+      });
+    }
+  });
+  return {headers, rows};
+}
+
+/* ---------- excel reading ---------- */
+function readFile(file){
+  const reader = new FileReader();
+  reader.onload = e => {
+    try{
+      WB = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:true});
+      SOURCE = file.name;
+      const sel = $('#sheetSel'); sel.innerHTML='';
+      // prefer a sheet that looks like raw data (most rows)
+      let best = WB.SheetNames[0], bestN = -1;
+      WB.SheetNames.forEach(n=>{
+        const o=document.createElement('option'); o.value=o.textContent=n; sel.appendChild(o);
+        const ref = WB.Sheets[n]['!ref']; if(!ref) return;
+        const rg = XLSX.utils.decode_range(ref); const cnt = (rg.e.r-rg.s.r+1);
+        if(cnt>bestN){bestN=cnt; best=n;}
+      });
+      sel.value = best;
+      loadSheet(best, null);
+      $('#mapBox').open = true;
+      toast(`Loaded "${file.name}" · sheet "${best}"`);
+    }catch(err){ console.error(err); toast('Could not read this file: '+err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+function detectHeaderRow(aoa){
+  let bestI=0, bestScore=-1;
+  for(let i=0;i<Math.min(aoa.length,25);i++){
+    const row = aoa[i]||[];
+    const texts = row.filter(v=>typeof v==='string' && v.trim()!=='' && isNaN(Number(v))).length;
+    const filled = row.filter(v=>v!==''&&v!=null).length;
+    const kwHits = row.filter(v=>typeof v==='string' && FIELDS.some(f=>f.kw.some(k=>v.toLowerCase().includes(k)))).length;
+    const score = texts + kwHits*2 + (filled>=3?1:0);
+    if(score>bestScore){bestScore=score; bestI=i;}
+  }
+  return bestI;
+}
+function loadSheet(name, hdrIdx){
+  const ws = WB.Sheets[name];
+  const aoa = XLSX.utils.sheet_to_json(ws,{header:1, defval:'', raw:true, blankrows:false});
+  if(!aoa.length){ toast('This sheet is empty'); return; }
+  if(hdrIdx==null) hdrIdx = detectHeaderRow(aoa);
+  $('#hdrRow').value = hdrIdx+1;
+  const hdrRaw = aoa[hdrIdx]||[];
+  const width = Math.max(...aoa.slice(hdrIdx, hdrIdx+200).map(r=>r.length));
+  const headers=[]; const seen={};
+  for(let c=0;c<width;c++){
+    let h = String(hdrRaw[c]??'').replace(/\s+/g,' ').trim() || `Column ${XLSX.utils.encode_col(c)}`;
+    if(seen[h]) h = `${h} (${++seen[h]})`; else seen[h]=1;
+    headers.push(h);
+  }
+  const rows=[];
+  for(let i=hdrIdx+1;i<aoa.length;i++){
+    const a=aoa[i]; if(!a || a.every(v=>v===''||v==null)) continue;
+    const o={}; headers.forEach((h,c)=>{ let v=a[c]; if(v instanceof Date) v=v.toLocaleDateString('en-GB'); o[h]=v??''; });
+    // skip repeated header / total rows
+    const first = String(a.find(v=>v!==''&&v!=null)??'').toLowerCase();
+    if(/^(grand )?total/.test(first)) continue;
+    rows.push(o);
+  }
+  // drop fully empty columns
+  const keep = headers.filter(h=>rows.some(r=>r[h]!==''&&r[h]!=null));
+  RAW = {headers:keep, rows};
+  autoMap();
+  buildMapUI();
+  rebuild();
+}
+
+/* ---------- mapping ---------- */
+function isNumericCol(h){
+  let n=0,t=0; for(const r of RAW.rows.slice(0,300)){ const v=r[h]; if(v===''||v==null) continue; t++; if(toNum(v)!==null) n++; }
+  return t>0 && n/t>0.8;
+}
+function autoMap(){
+  MAP={}; const used=new Set();
+  // order: more specific fields first
+  const order=['front','scope','fab','erect','reason','status','subcon','iso','line','area','size'];
+  for(const key of order){
+    const f=FIELDS.find(x=>x.key===key); let best='', bestScore=0;
+    for(const h of RAW.headers){
+      if(used.has(h)) continue;
+      const hl=h.toLowerCase();
+      f.kw.forEach((k,idx)=>{
+        let sc=0;
+        if(hl===k) sc=100; else if(hl.includes(k)) sc=60-idx; else return;
+        if(NUMERIC.has(key) && !isNumericCol(h)) sc-=80;
+        if(!NUMERIC.has(key) && key!=='line' && key!=='iso' && isNumericCol(h)) sc-=50;
+        if(key==='scope' && /(fab|erect|front|avail|bal|hold|%)/.test(hl)) sc-=90;
+        if(key==='status' && /(id|%|date)/.test(hl) && !/status/.test(hl)) sc-=40;
+        if(key==='area' && /(sub ?area)/.test(hl) && RAW.headers.some(x=>/^(cwa|area)$/i.test(x))) sc-=30;
+        if(sc>bestScore){bestScore=sc; best=h;}
+      });
+    }
+    if(best && bestScore>0){ MAP[key]=best; used.add(best); } else MAP[key]='';
+  }
+}
+function buildMapUI(){
+  const g=$('#mapGrid'); g.innerHTML='';
+  FIELDS.forEach(f=>{
+    const l=document.createElement('label'); l.textContent=f.label;
+    const s=document.createElement('select'); s.dataset.key=f.key;
+    s.innerHTML='<option value="">— none —</option>'+RAW.headers.map(h=>`<option ${MAP[f.key]===h?'selected':''}>${esc(h)}</option>`).join('');
+    s.onchange=()=>{ MAP[f.key]=s.value; rebuild(); };
+    l.appendChild(s); g.appendChild(l);
+  });
+  const mapped=FIELDS.filter(f=>MAP[f.key]).length;
+  $('#mapStatus').textContent=` — ${mapped} of ${FIELDS.length} fields matched · ${RAW.rows.length.toLocaleString('en-IN')} rows · ${RAW.headers.length} columns`;
+  $('#srcBadge').textContent = SOURCE;
+  $('#fileInfo').textContent = SOURCE==='Sample data'
+    ? 'Showing demo data. Drag & drop your .xlsx / .xls / .csv here, or choose a file. The file is read only in this browser and is not uploaded anywhere.'
+    : `Loaded ${SOURCE}. Open "Sheet & column mapping" below if anything looks wrong. Data stays on this computer.`;
+}
+
+/* ---------- normalize ---------- */
+function toNum(v){
+  if(typeof v==='number') return isFinite(v)?v:null;
+  if(v==null) return null;
+  const s=String(v).replace(/[,\s"]/g,'').replace(/in(ch)?$/i,'');
+  if(s==='') return null;
+  const n=Number(s); return isNaN(n)?null:n;
+}
+function words(id){ return $(id).value.split(',').map(w=>w.trim().toLowerCase()).filter(Boolean); }
+function classify(row){
+  const ok=words('#okWords'), hold=words('#holdWords');
+  if(MAP.status){
+    const v=String(row[MAP.status]??'').toLowerCase().trim();
+    if(v){
+      if(hold.some(w=>new RegExp('\\b'+w).test(v)) && !/^front avail/.test(v)) return 'Hold';
+      if(ok.some(w=>v.includes(w))) return 'Front Available';
+      return String(row[MAP.status]).trim();
+    }
+  }
+  if(MAP.front && MAP.scope){
+    const fr=toNum(row[MAP.front])||0, sc=toNum(row[MAP.scope])||0;
+    if(sc>0) return fr>=sc*0.999 ? 'Front Available' : (fr>0 ? 'Partial' : 'Hold');
+  }
+  if(MAP.reason){ return String(row[MAP.reason]??'').trim() ? 'Hold' : 'Front Available'; }
+  return 'Not specified';
+}
+function rebuild(){
+  DATA = RAW.rows.map((r,i)=>{
+    const scope = MAP.scope ? (toNum(r[MAP.scope])||0) : 0;
+    const status = classify(r);
+    let front = MAP.front ? (toNum(r[MAP.front])||0) : (status==='Front Available' ? scope : 0);
+    return {
+      _i:i, _r:r,
+      area: MAP.area ? String(r[MAP.area]??'').trim()||'(blank)' : 'All',
+      subcon: MAP.subcon ? String(r[MAP.subcon]??'').trim()||'(blank)' : 'All',
+      scope, front, hold: Math.max(scope-front,0),
+      fab: MAP.fab ? (toNum(r[MAP.fab])||0) : 0,
+      erect: MAP.erect ? (toNum(r[MAP.erect])||0) : 0,
+      status, reason: MAP.reason ? String(r[MAP.reason]??'').trim() : '',
+      text: Object.values(r).join(' ').toLowerCase()
+    };
+  });
+  if(!MAP.scope && measure==='id'){ setMeasure('count', true); }
+  fillFilters();
+  buildPivotUI();
+  page=1; sortCol=null;
+  render();
+  $('#stamp').textContent = 'Source: '+SOURCE+' · refreshed '+new Date().toLocaleString('en-GB');
+}
+
+/* ---------- filters ---------- */
+function opts(sel, values, allLabel){
+  const cur=sel.value;
+  sel.innerHTML=`<option value="">${allLabel}</option>`+values.map(v=>`<option>${esc(v)}</option>`).join('');
+  sel.value = values.includes(cur)?cur:'';
+}
+const uniq = (arr) => [...new Set(arr)].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
+function fillFilters(){
+  opts($('#fArea'), uniq(DATA.map(d=>d.area)), 'All areas');
+  opts($('#fSub'), uniq(DATA.map(d=>d.subcon)), 'All agencies');
+  opts($('#fStatus'), uniq(DATA.map(d=>d.status)), 'All');
+  opts($('#fReason'), uniq(DATA.map(d=>d.reason).filter(Boolean)), 'All reasons');
+  $('#fArea').disabled=!MAP.area; $('#fSub').disabled=!MAP.subcon; $('#fReason').disabled=!MAP.reason;
+}
+function filtered(){
+  const a=$('#fArea').value, s=$('#fSub').value, st=$('#fStatus').value, rs=$('#fReason').value, q=$('#fSearch').value.trim().toLowerCase();
+  return DATA.filter(d=>(!a||d.area===a)&&(!s||d.subcon===s)&&(!st||d.status===st)&&(!rs||d.reason===rs)&&(!q||d.text.includes(q)));
+}
+function setMeasure(m, silent){
+  if(m==='id' && !MAP.scope){ if(!silent) toast('No inch-dia column mapped — showing ISO count'); m='count'; }
+  measure=m;
+  document.querySelectorAll('#measureSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+}
+
+/* ---------- KPIs ---------- */
+function kpiCard(lbl,val,foot,barPct,cls){
+  return `<div class="kpi ${cls||''}"><div class="lbl">${lbl}</div><div class="val">${val}</div><div class="foot">${foot||''}</div>${barPct!=null?`<div class="bar"><i style="width:${Math.min(100,Math.max(0,barPct))}%"></i></div>`:''}</div>`;
+}
+function renderKpis(F){
+  const isOk = d=>d.status==='Front Available';
+  const isHold = d=>d.status==='Hold';
+  const n=F.length, nOk=F.filter(isOk).length, nHold=F.filter(isHold).length;
+  const sc=F.reduce((a,d)=>a+d.scope,0), fr=F.reduce((a,d)=>a+d.front,0);
+  const fab=F.reduce((a,d)=>a+d.fab,0), er=F.reduce((a,d)=>a+d.erect,0);
+  const workable=F.reduce((a,d)=>a+Math.max(d.front-d.erect,0),0);
+  let h='';
+  h+=kpiCard('Total ISOs / lines', fmt(n), MAP.scope?`${fmt(sc)} inch-dia scope`:'rows in sheet');
+  if(MAP.scope){
+    h+=kpiCard('Front available', fmt(fr)+' ID', `<span class="tag ok">✔ ${fmt1(pct(fr,sc))}%</span> of scope · ${fmt(nOk)} ISOs`, pct(fr,sc),'good');
+    h+=kpiCard('Front on hold', fmt(sc-fr)+' ID', `<span class="tag hold">✖ ${fmt1(pct(sc-fr,sc))}%</span> of scope · ${fmt(nHold)} ISOs`, pct(sc-fr,sc),'crit');
+    if(MAP.fab) h+=kpiCard('Fabricated', fmt(fab)+' ID', `${fmt1(pct(fab,sc))}% of scope`, pct(fab,sc));
+    if(MAP.erect) h+=kpiCard('Erected', fmt(er)+' ID', `${fmt1(pct(er,sc))}% of scope`, pct(er,sc));
+    if(MAP.erect) h+=kpiCard('Workable front balance', fmt(workable)+' ID', 'Front available, not yet erected', pct(workable,sc));
+  } else {
+    h+=kpiCard('Front available', fmt(nOk)+' ISOs', `<span class="tag ok">✔ ${fmt1(pct(nOk,n))}%</span> of ISOs`, pct(nOk,n),'good');
+    h+=kpiCard('Front on hold', fmt(nHold)+' ISOs', `<span class="tag hold">✖ ${fmt1(pct(nHold,n))}%</span> of ISOs`, pct(nHold,n),'crit');
+  }
+  if(MAP.reason){
+    const top = topReasons(F)[0];
+    if(top) h+=kpiCard('Top constraint', `<span style="font-size:16px;line-height:1.3;display:block">${esc(top[0])}</span>`, `${measure==='id'?fmt(top[1])+' ID':fmt(top[1])+' ISOs'} on hold`);
+  }
+  $('#kpis').innerHTML=h;
+}
+function topReasons(F){
+  const m={}; F.filter(d=>d.status!=='Front Available' && d.reason).forEach(d=>{ m[d.reason]=(m[d.reason]||0)+(measure==='id'?d.hold||d.scope:1); });
+  return Object.entries(m).sort((a,b)=>b[1]-a[1]);
+}
+
+/* ---------- charts ---------- */
+function baseOpts(horizontal, unit, stacked){
+  const tc=css('--text-secondary'), gc=css('--grid');
+  const valAxis={stacked:!!stacked, beginAtZero:true, grid:{color:gc}, border:{display:false}, ticks:{color:tc, callback:v=>unit==='%'?v+'%':Number(v).toLocaleString('en-IN')}};
+  const catAxis={stacked:!!stacked, grid:{display:false}, border:{color:gc}, ticks:{color:tc, autoSkip:false, callback:function(v){ const l=this.getLabelForValue(v); return l.length>26?l.slice(0,25)+'…':l; }}};
+  if(unit==='%') valAxis.max=100;
+  return {
+    responsive:true, maintainAspectRatio:false, indexAxis: horizontal?'y':'x',
+    animation:{duration:300},
+    interaction:{mode:'index', intersect:false},
+    plugins:{
+      legend:{position:'top', align:'start', labels:{color:css('--text-primary'), boxWidth:12, boxHeight:12, useBorderRadius:true, borderRadius:3}},
+      tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${unit==='%'?fmt1(c.raw)+'%':Number(c.raw).toLocaleString('en-IN',{maximumFractionDigits:1})+(unit?' '+unit:'')}`}}
+    },
+    scales: horizontal?{x:valAxis,y:catAxis}:{x:catAxis,y:valAxis}
+  };
+}
+function drawChart(id, cfg){
+  if(charts[id]) charts[id].destroy();
+  const cv=document.getElementById(id);
+  const box=cv.parentElement; const old=box.querySelector('.empty'); if(old) old.remove();
+  if(!cfg){ cv.style.display='none'; box.insertAdjacentHTML('beforeend','<div class="empty">Map the required columns in “Sheet &amp; column mapping” to see this chart.</div>'); return; }
+  cv.style.display='';
+  charts[id]=new Chart(cv,cfg);
+}
+const ds = (label, data, color, extra) => Object.assign({label, data, backgroundColor:color, borderColor:css('--surface-1'), borderWidth:{top:0,bottom:0,left:0,right:2}, borderRadius:4, borderSkipped:'start', maxBarThickness:34}, extra||{});
+
+function renderCharts(F){
+  const unit = measure==='id' ? 'ID' : 'ISOs';
+  const val = (d, part) => measure==='id' ? (part==='front'?d.front:part==='hold'?d.hold:d.scope) : (part==='front'?(d.status==='Front Available'?1:0):part==='hold'?(d.status==='Front Available'?0:1):1);
+  // 1. area front status
+  if(MAP.area){
+    const areas=uniq(F.map(d=>d.area));
+    const av=areas.map(a=>F.filter(d=>d.area===a).reduce((s,d)=>s+val(d,'front'),0));
+    const ho=areas.map(a=>F.filter(d=>d.area===a).reduce((s,d)=>s+val(d,'hold'),0));
+    const o=baseOpts(true,unit,true);
+    o.plugins.tooltip.callbacks.footer = items => { const t=items.reduce((s,i)=>s+i.raw,0); return `Total: ${fmt1(t)} ${unit} · Available ${fmt1(pct(items[0].raw,t))}%`; };
+    drawChart('cArea',{type:'bar',data:{labels:areas,datasets:[ds('✔ Front available',av,css('--good'),{borderSkipped:'start'}),ds('✖ Hold',ho,css('--critical'),{borderSkipped:false, borderRadius:{topRight:4,bottomRight:4}})]},options:o});
+    $('#h1hint').textContent=`Front available vs hold, by area (${unit})`;
+  } else drawChart('cArea',null);
+  // 2. reasons
+  if(MAP.reason){
+    const tr=topReasons(F).slice(0,12);
+    const o=baseOpts(true,unit,false); o.plugins.legend.display=false; o.interaction={mode:'nearest',intersect:true,axis:'y'};
+    drawChart('cReason', tr.length?{type:'bar',data:{labels:tr.map(x=>x[0]),datasets:[ds('On hold',tr.map(x=>Math.round(x[1]*10)/10),css('--series-2'),{borderWidth:0})]},options:o}:null);
+    $('#h2hint').textContent=`What is blocking the front, largest first (${unit} on hold)`;
+  } else drawChart('cReason',null);
+  // 3. progress
+  if(MAP.area && MAP.scope && (MAP.fab||MAP.erect)){
+    const areas=uniq(F.map(d=>d.area)); const sets=[];
+    const sum=(a,k)=>F.filter(d=>d.area===a).reduce((s,d)=>s+d[k],0);
+    if(MAP.fab) sets.push(ds('Fabrication %',areas.map(a=>Math.round(pct(sum(a,'fab'),sum(a,'scope'))*10)/10),css('--series-1'),{borderWidth:0}));
+    if(MAP.erect) sets.push(ds('Erection %',areas.map(a=>Math.round(pct(sum(a,'erect'),sum(a,'scope'))*10)/10),css('--series-3'),{borderWidth:0}));
+    if(MAP.front) {} else sets.push(ds('Front available %',areas.map(a=>Math.round(pct(sum(a,'front'),sum(a,'scope'))*10)/10),css('--series-7'),{borderWidth:0}));
+    drawChart('cProg',{type:'bar',data:{labels:areas.map(a=>a.length>12?a.split(' ')[0]:a),datasets:sets},options:baseOpts(false,'%',false)});
+  } else drawChart('cProg',null);
+  // 4. workable balance by subcon
+  if(MAP.subcon && MAP.scope && MAP.erect){
+    const subs=uniq(F.map(d=>d.subcon));
+    const wb=subs.map(s=>Math.round(F.filter(d=>d.subcon===s).reduce((a,d)=>a+Math.max(d.front-d.erect,0),0)*10)/10);
+    const er=subs.map(s=>Math.round(F.filter(d=>d.subcon===s).reduce((a,d)=>a+d.erect,0)*10)/10);
+    const o=baseOpts(false,'ID',false);
+    drawChart('cSub',{type:'bar',data:{labels:subs,datasets:[ds('Workable front balance',wb,css('--series-1'),{borderWidth:0}),ds('Already erected',er,css('--series-4'),{borderWidth:0})]},options:o});
+  } else drawChart('cSub',null);
+}
+
+/* ---------- pivot ---------- */
+function buildPivotUI(){
+  const g=$('#pvGroup'), v=$('#pvVal'); const cg=g.value, cv=v.value;
+  const textCols=RAW.headers.filter(h=>!isNumericCol(h) || new Set(RAW.rows.map(r=>r[h])).size<40);
+  const numCols=RAW.headers.filter(isNumericCol);
+  g.innerHTML=textCols.map(h=>`<option>${esc(h)}</option>`).join('');
+  v.innerHTML='<option value="__count">Count of rows</option>'+numCols.map(h=>`<option value="${esc(h)}">Sum of ${esc(h)}</option>`).join('');
+  g.value = textCols.includes(cg)?cg:(MAP.area||MAP.status||textCols[0]||'');
+  v.value = [...v.options].some(o=>o.value===cv)?cv:(MAP.scope||'__count');
+}
+function renderPivot(F){
+  const g=$('#pvGroup').value, v=$('#pvVal').value, srt=$('#pvSort').value, top=+$('#pvTop').value;
+  if(!g){ drawChart('cPivot',null); $('#pvTable').innerHTML=''; return; }
+  const m={}; F.forEach(d=>{ const k=String(d._r[g]??'').trim()||'(blank)'; const x=v==='__count'?1:(toNum(d._r[v])||0); (m[k]=m[k]||{s:0,n:0}); m[k].s+=x; m[k].n++; });
+  let ent=Object.entries(m);
+  if(srt==='desc') ent.sort((a,b)=>b[1].s-a[1].s); else if(srt==='asc') ent.sort((a,b)=>a[1].s-b[1].s); else ent.sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+  const total=ent.reduce((a,e)=>a+e[1].s,0);
+  const shown=ent.slice(0,top);
+  const vl = v==='__count'?'Rows':`Sum of ${v}`;
+  const o=baseOpts(false,'',false); o.plugins.legend.display=false;
+  drawChart('cPivot',{type:'bar',data:{labels:shown.map(e=>e[0]),datasets:[ds(vl,shown.map(e=>Math.round(e[1].s*10)/10),css('--series-1'),{borderWidth:0})]},options:o});
+  $('#pvTable').innerHTML=`<thead><tr><th>${esc(g)}</th><th class="num">${esc(vl)}</th><th class="num">Rows</th><th class="num">% of total</th></tr></thead><tbody>`+
+    ent.map(e=>`<tr><td>${esc(e[0])}</td><td class="num">${fmt1(e[1].s)}</td><td class="num">${fmt(e[1].n)}</td><td class="num">${fmt1(pct(e[1].s,total))}%</td></tr>`).join('')+
+    `<tr style="font-weight:700"><td>Total</td><td class="num">${fmt1(total)}</td><td class="num">${fmt(F.length)}</td><td class="num">100%</td></tr></tbody>`;
+}
+
+/* ---------- table ---------- */
+function renderTable(F){
+  const cols=RAW.headers;
+  let rows=F.slice();
+  if(sortCol!==null){
+    const h=cols[sortCol], num=isNumericCol(h);
+    rows.sort((a,b)=>{ const x=a._r[h], y=b._r[h]; return (num?((toNum(x)??-1e18)-(toNum(y)??-1e18)):String(x).localeCompare(String(y),undefined,{numeric:true}))*sortDir; });
+  }
+  const size=+$('#pSize').value, pages=Math.max(1,Math.ceil(rows.length/size)); page=Math.min(page,pages);
+  const slice=rows.slice((page-1)*size, page*size);
+  const numCols=new Set(cols.filter(isNumericCol));
+  const stCol = MAP.status;
+  $('#tbl').innerHTML='<thead><tr>'+(stCol?'':'<th>Front</th>')+cols.map((h,i)=>`<th data-i="${i}" class="${numCols.has(h)?'num':''}">${esc(h)}${sortCol===i?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')+'</tr></thead><tbody>'+
+    slice.map(d=>'<tr>'+(stCol?'':`<td>${statusTag(d.status)}</td>`)+cols.map(h=>{
+      const v=d._r[h];
+      if(h===stCol) return `<td>${statusTag(d.status, v)}</td>`;
+      return `<td class="${numCols.has(h)?'num':''}">${numCols.has(h)&&toNum(v)!==null?Number(toNum(v)).toLocaleString('en-IN',{maximumFractionDigits:2}):esc(v)}</td>`;
+    }).join('')+'</tr>').join('')+'</tbody>';
+  $('#tbl thead').onclick=e=>{ const th=e.target.closest('th[data-i]'); if(!th) return; const i=+th.dataset.i; if(sortCol===i) sortDir=-sortDir; else {sortCol=i; sortDir=1;} renderTable(filtered()); };
+  $('#pInfo').textContent=`Page ${page} of ${pages}`;
+  $('#tblHint').textContent=`${fmt(F.length)} of ${fmt(DATA.length)} rows shown after filters · click a column header to sort`;
+}
+function statusTag(st, raw){
+  const lbl=esc(raw!=null&&raw!==''?raw:st);
+  if(st==='Front Available') return `<span class="tag ok">✔ ${lbl}</span>`;
+  if(st==='Hold') return `<span class="tag hold">✖ ${lbl}</span>`;
+  return `<span class="tag oth">● ${lbl}</span>`;
+}
+
+/* ---------- export ---------- */
+function exportRows(){ return filtered().map(d=>{ const o={}; RAW.headers.forEach(h=>o[h]=d._r[h]); o['Front Status (dashboard)']=d.status; return o; }); }
+function exportCsv(){
+  const rows=exportRows(); const hs=[...RAW.headers,'Front Status (dashboard)'];
+  const q=v=>{ const s=String(v??''); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const csv='﻿'+[hs.map(q).join(','),...rows.map(r=>hs.map(h=>q(r[h])).join(','))].join('\n');
+  download(new Blob([csv],{type:'text/csv'}),'AG_Piping_Front_filtered.csv');
+}
+function exportXlsx(){
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exportRows()), 'Filtered');
+  XLSX.writeFile(wb,'AG_Piping_Front_filtered.xlsx');
+}
+function download(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+
+/* ---------- render all ---------- */
+function render(){
+  const F=filtered();
+  renderKpis(F); renderCharts(F); renderPivot(F); renderTable(F);
+}
+
+/* ---------- wire up ---------- */
+function loadSample(){
+  RAW=makeSample(); SOURCE='Sample data'; WB=null;
+  $('#sheetSel').innerHTML='<option>Sample</option>'; $('#hdrRow').value=1;
+  autoMap(); buildMapUI(); setMeasure('id',true); rebuild();
+}
+$('#file').onchange=e=>{ if(e.target.files[0]) readFile(e.target.files[0]); e.target.value=''; };
+const drop=$('#drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault(); drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault(); drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) readFile(f); });
+$('#btnSample').onclick=()=>{ loadSample(); toast('Sample data loaded'); };
+$('#sheetSel').onchange=e=>{ if(WB) loadSheet(e.target.value,null); };
+$('#hdrRow').onchange=e=>{ if(WB) loadSheet($('#sheetSel').value, Math.max(0,(+e.target.value||1)-1)); };
+$('#okWords').onchange=$('#holdWords').onchange=()=>rebuild();
+['#fArea','#fSub','#fStatus','#fReason'].forEach(id=>$(id).onchange=()=>{page=1; render();});
+let st; $('#fSearch').oninput=()=>{ clearTimeout(st); st=setTimeout(()=>{page=1; render();},200); };
+$('#btnReset').onclick=()=>{ ['#fArea','#fSub','#fStatus','#fReason'].forEach(id=>$(id).value=''); $('#fSearch').value=''; page=1; render(); };
+$('#measureSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; setMeasure(b.dataset.m); render(); };
+['#pvGroup','#pvVal','#pvSort','#pvTop'].forEach(id=>$(id).onchange=()=>renderPivot(filtered()));
+$('#pPrev').onclick=()=>{ if(page>1){page--; renderTable(filtered());} };
+$('#pNext').onclick=()=>{ page++; renderTable(filtered()); };
+$('#pSize').onchange=()=>{ page=1; renderTable(filtered()); };
+$('#btnCsv').onclick=exportCsv; $('#btnXlsx').onclick=exportXlsx;
+$('#btnPrint').onclick=()=>window.print();
+$('#btnTheme').onclick=()=>{ const d=document.documentElement; const nt=d.dataset.theme==='dark'?'light':'dark'; d.dataset.theme=nt; store.set('agpf-theme',nt); render(); };
+['title','subtitle'].forEach(id=>{ const el=document.getElementById(id); const v=store.get('agpf-'+id); if(v) el.textContent=v; el.addEventListener('input',()=>{ store.set('agpf-'+id, el.textContent); if(id==='title') document.title=el.textContent; }); el.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault(); el.blur();} }); });
+let framed=false; try{ framed = window.self!==window.top; }catch(e){ framed=true; }
+if(framed){
+  // inside the claude.ai viewer: downloads, print and theme are handled by the host
+  ['#btnPrint','#btnXlsx','#btnTheme'].forEach(id=>$(id).style.display='none');
+  $('#btnCsv').textContent='⧉ Copy filtered data (paste into Excel)';
+  $('#btnCsv').onclick=async()=>{
+    const rows=exportRows(); const hs=[...RAW.headers,'Front Status (dashboard)'];
+    const tsv=[hs.join('\t'),...rows.map(r=>hs.map(h=>String(r[h]??'').replace(/[\t\n]/g,' ')).join('\t'))].join('\n');
+    try{ await navigator.clipboard.writeText(tsv); toast(`Copied ${rows.length} rows — paste into Excel`); }catch(e){ toast('Copy was blocked by the browser'); }
+  };
+  new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+(function init(){
+  const t=store.get('agpf-theme');
+  if(!framed){
+    if(t) document.documentElement.dataset.theme=t;
+    else if(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme='dark';
+  }
+  if(typeof Chart==='undefined' || typeof XLSX==='undefined'){ document.body.insertAdjacentHTML('afterbegin','<div style="background:#dc3c3d;color:#fff;padding:10px 20px">Could not load chart/Excel libraries — check the internet connection and reload.</div>'); return; }
+  Chart.defaults.font.family='"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif';
+  Chart.defaults.font.size=12;
+  loadSample();
+})();
+</script>
+</body>
+</html>
