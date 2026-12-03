@@ -271,6 +271,15 @@ const FIELDS = [
   {key:'reason', label:'Hold reason / constraint',     kw:['hold reason','reason','constraint','remark','hindrance','issue','bottleneck','hold']}
 ];
 const NUMERIC = new Set(['size','scope','front','fab','erect']);
+/* project units, in display order */
+const UNITS = ['OSBL-1','OSBL-2','PVC-1','VCM-1','GCU'];
+function normUnit(v){
+  const t=String(v??'').trim(); if(!t) return '(blank)';
+  const k=t.toUpperCase().replace(/[\s_.]+/g,'-').replace(/([A-Z])-?(\d)/,'$1-$2').replace(/-+/g,'-');
+  return UNITS.find(u=>u===k || k.startsWith(u+'-') || k===u.replace('-','')) || t;
+}
+const unitRank = u => { const i=UNITS.indexOf(u); return i<0 ? 99 : i; };
+const unitSort = arr => [...new Set(arr)].sort((a,b)=>unitRank(a)-unitRank(b) || String(a).localeCompare(String(b),undefined,{numeric:true}));
 
 /* ---------- state ---------- */
 let RAW = { headers:[], rows:[] };      // rows: array of objects keyed by header
@@ -285,13 +294,13 @@ const charts = {};
 function makeSample(){
   let s = 42; const r = () => (s = (s*16807)%2147483647)/2147483647;
   const pick = a => a[Math.floor(r()*a.length)];
-  const areas = ['CWA-01 Reactor','CWA-02 Compressor','CWA-03 Pipe Rack-A','CWA-04 Pipe Rack-B','CWA-05 Utilities','CWA-06 Flare','CWA-07 Tank Farm','CWA-08 Cooling Tower'];
+  const areas = ['CWA-01 OSBL Pipe Rack','CWA-02 OSBL Utilities','CWA-03 OSBL Tank Farm','CWA-04 PVC Reactor','CWA-05 PVC Drying','CWA-06 VCM Reaction','CWA-07 VCM Purification','CWA-08 GCU Compressor'];
   const subs  = ['Agency A','Agency B','Agency C','Agency D'];
   const reasons = ['Structure not erected','Material shortage – pipe','Material shortage – fittings/valves','Pipe supports not available','Equipment not erected','Engineering hold (IFC rev)','Scaffolding / access','Permit / clearance'];
   const rw = [8,6,5,5,4,3,2,1];
   const wpick = () => { let t=rw.reduce((a,b)=>a+b), x=r()*t; for(let i=0;i<rw.length;i++){ x-=rw[i]; if(x<=0) return reasons[i]; } return reasons[0]; };
   const sizes=[0.75,1,1.5,2,3,4,6,8,10,12,14,16,18,24];
-  const units = ['Unit-100 Reaction','Unit-100 Reaction','Unit-200 Offsites','Unit-200 Offsites','Unit-300 Utilities','Unit-300 Utilities','Unit-400 Storage','Unit-400 Storage'];
+  const units = ['OSBL-1','OSBL-1','OSBL-2','PVC-1','PVC-1','VCM-1','VCM-1','GCU'];
   const headers=['Unit','CWA','Sub Area','Line No','ISO No','Size (in)','Total ID','Fabricated ID','Erected ID','Front Status','Hold Reason','Agency'];
   const rows=[];
   areas.forEach((a,ai)=>{
@@ -412,6 +421,18 @@ function autoMap(){
     }
     if(best && bestScore>0){ MAP[key]=best; used.add(best); } else MAP[key]='';
   }
+  // no "Unit" header? find a column whose values are the project units (OSBL-1, PVC-1, GCU ...)
+  if(!MAP.unit){
+    let bestH='', bestR=0;
+    for(const h of RAW.headers){
+      if(Object.values(MAP).includes(h) && h!==MAP.area) continue;
+      const vals=RAW.rows.slice(0,300).map(r=>r[h]).filter(v=>v!==''&&v!=null);
+      if(!vals.length) continue;
+      const hit=vals.filter(v=>UNITS.includes(normUnit(v))).length/vals.length;
+      if(hit>bestR){bestR=hit; bestH=h;}
+    }
+    if(bestR>=0.6){ if(MAP.area===bestH) MAP.area=''; MAP.unit=bestH; }
+  }
 }
 function buildMapUI(){
   const g=$('#mapGrid'); g.innerHTML='';
@@ -463,7 +484,7 @@ function rebuild(){
     let front = MAP.front ? (toNum(r[MAP.front])||0) : (status==='Front Available' ? scope : 0);
     return {
       _i:i, _r:r,
-      unit: MAP.unit ? String(r[MAP.unit]??'').trim()||'(blank)' : 'All',
+      unit: MAP.unit ? normUnit(r[MAP.unit]) : 'All',
       area: MAP.area ? String(r[MAP.area]??'').trim()||'(blank)' : 'All',
       subcon: MAP.subcon ? String(r[MAP.subcon]??'').trim()||'(blank)' : 'All',
       scope, front, hold: Math.max(scope-front,0),
@@ -489,7 +510,7 @@ function opts(sel, values, allLabel){
 }
 const uniq = (arr) => [...new Set(arr)].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
 function fillFilters(){
-  opts($('#fUnit'), uniq(DATA.map(d=>d.unit)), 'All units');
+  opts($('#fUnit'), unitSort(DATA.map(d=>d.unit)), 'All units');
   opts($('#fArea'), uniq(DATA.filter(d=>!$('#fUnit').value||d.unit===$('#fUnit').value).map(d=>d.area)), 'All areas');
   opts($('#fSub'), uniq(DATA.map(d=>d.subcon)), 'All agencies');
   opts($('#fStatus'), uniq(DATA.map(d=>d.status)), 'All');
@@ -572,7 +593,7 @@ function renderCharts(F){
   const val = (d, part) => measure==='id' ? (part==='front'?d.front:part==='hold'?d.hold:d.scope) : (part==='front'?(d.status==='Front Available'?1:0):part==='hold'?(d.status==='Front Available'?0:1):1);
   // 0. unit-wise
   if(MAP.unit){
-    const units=uniq(F.map(d=>d.unit));
+    const units=unitSort(F.map(d=>d.unit));
     const av=units.map(u=>F.filter(d=>d.unit===u).reduce((s,d)=>s+val(d,'front'),0));
     const ho=units.map(u=>F.filter(d=>d.unit===u).reduce((s,d)=>s+val(d,'hold'),0));
     const o=baseOpts(false,unit,true);

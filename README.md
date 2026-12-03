@@ -16,7 +16,7 @@ The Excel file is read **only in your browser**. Nothing is uploaded to any serv
 
 | Field | Example header names |
 |---|---|
-| Unit / Plant | Unit, Plant, Unit No, Facility |
+| Unit / Plant | Unit, Plant, Unit No, Facility. Also found from values: OSBL-1, OSBL-2, PVC-1, VCM-1, GCU |
 | Area / CWA | CWA, Area, Zone, Sub Area |
 | Subcontractor | Agency, Contractor, Subcon |
 | Line number | Line No, Line Number |
