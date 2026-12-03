@@ -7,7 +7,7 @@ A single-page web dashboard for above-ground (AG) piping work-front analysis: fr
 1. Open the website.
 2. Click **Choose Excel file** (or drag and drop) and select your `AG_PIPING_FRONT_ANALYSIS_DASHBOARD.xlsx`.
 3. The dashboard detects the sheet, the header row and the columns. If any column is wrong, open **Sheet & column mapping** and correct it.
-4. Use the filters (Area, Subcontractor, Status, Hold reason, Search) and switch between **Inch-dia** and **ISO count**.
+4. Use the filters (Unit, Area, Subcontractor, Status, Hold reason, Search) and switch between **Inch-dia** and **ISO count**.
 5. Export the filtered rows to CSV or Excel, or print or save the page as a PDF.
 
 The Excel file is read **only in your browser**. Nothing is uploaded to any server.
@@ -16,7 +16,8 @@ The Excel file is read **only in your browser**. Nothing is uploaded to any serv
 
 | Field | Example header names |
 |---|---|
-| Area / CWA | CWA, Area, Unit, Zone |
+| Unit / Plant | Unit, Plant, Unit No, Facility |
+| Area / CWA | CWA, Area, Zone, Sub Area |
 | Subcontractor | Agency, Contractor, Subcon |
 | Line number | Line No, Line Number |
 | ISO number | ISO No, Isometric No, Drawing |

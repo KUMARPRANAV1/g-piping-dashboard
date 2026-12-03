@@ -65,8 +65,8 @@ details#mapBox summary{cursor:pointer;font-weight:600;padding:2px 0}
 /* filters */
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:16px 0}
 .filters label{display:flex;flex-direction:column;font-size:11.5px;color:var(--text-secondary);gap:3px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-.filters select{min-width:150px}
-.filters input[type=search]{min-width:220px}
+.filters select{min-width:125px;max-width:210px}
+.filters input[type=search]{min-width:170px}
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
 .seg button{border:0;border-radius:0;padding:6px 12px;background:var(--surface-1)}
 .seg button.on{background:var(--accent);color:#fff}
@@ -157,6 +157,7 @@ footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px
 
   <!-- Filters -->
   <div class="filters" id="filters">
+    <label>Unit<select id="fUnit"></select></label>
     <label>Area / CWA<select id="fArea"></select></label>
     <label>Subcontractor<select id="fSub"></select></label>
     <label>Front status<select id="fStatus"></select></label>
@@ -170,6 +171,16 @@ footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px
 
   <!-- KPIs -->
   <div class="kpis" id="kpis"></div>
+
+  <!-- Unit -->
+  <section class="card" id="unitCard" style="margin-bottom:16px">
+    <h2>Unit-wise summary</h2>
+    <p class="hint" id="uhint">Front available vs hold and progress, by unit</p>
+    <div class="grid2" style="margin-bottom:0">
+      <div class="chartbox"><canvas id="cUnit"></canvas></div>
+      <div class="tblwrap" style="max-height:320px"><table id="unitTable"></table></div>
+    </div>
+  </section>
 
   <!-- Charts -->
   <div class="grid2">
@@ -246,7 +257,8 @@ const esc = s => String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>'
 
 /* ---------- field definitions & auto-detect keywords ---------- */
 const FIELDS = [
-  {key:'area',   label:'Area / CWA / Unit',            kw:['cwa','area','unit','zone','location','plot','sub area','subarea','module']},
+  {key:'unit',   label:'Unit / Plant',                 kw:['unit','plant','unit no','unit name','facility','block']},
+  {key:'area',   label:'Area / CWA',                   kw:['cwa','area','zone','location','plot','sub area','subarea','module']},
   {key:'subcon', label:'Subcontractor / Agency',       kw:['subcon','sub-con','sub con','contractor','agency','vendor','sc name']},
   {key:'line',   label:'Line number',                  kw:['line no','line number','line_no','lineno','line']},
   {key:'iso',    label:'ISO / Drawing number',         kw:['iso no','isometric','iso','drawing','dwg']},
@@ -279,7 +291,8 @@ function makeSample(){
   const rw = [8,6,5,5,4,3,2,1];
   const wpick = () => { let t=rw.reduce((a,b)=>a+b), x=r()*t; for(let i=0;i<rw.length;i++){ x-=rw[i]; if(x<=0) return reasons[i]; } return reasons[0]; };
   const sizes=[0.75,1,1.5,2,3,4,6,8,10,12,14,16,18,24];
-  const headers=['CWA','Sub Area','Line No','ISO No','Size (in)','Total ID','Fabricated ID','Erected ID','Front Status','Hold Reason','Agency'];
+  const units = ['Unit-100 Reaction','Unit-100 Reaction','Unit-200 Offsites','Unit-200 Offsites','Unit-300 Utilities','Unit-300 Utilities','Unit-400 Storage','Unit-400 Storage'];
+  const headers=['Unit','CWA','Sub Area','Line No','ISO No','Size (in)','Total ID','Fabricated ID','Erected ID','Front Status','Hold Reason','Agency'];
   const rows=[];
   areas.forEach((a,ai)=>{
     const n = 38 + Math.floor(r()*30);
@@ -293,7 +306,7 @@ function makeSample(){
       const erect = avail ? Math.round(fab * (0.2+r()*0.75)*10)/10 : Math.round(fab*r()*0.15*10)/10;
       const area = a.split(' ')[0];
       rows.push({
-        'CWA': a, 'Sub Area': area+'-'+(1+Math.floor(r()*3)),
+        'Unit': units[ai], 'CWA': a, 'Sub Area': area+'-'+(1+Math.floor(r()*3)),
         'Line No': `${size}"-P-${(1000+ai*100+i)}-A1A`, 'ISO No': `ISO-${area.slice(4)}-${String(i+1).padStart(3,'0')}`,
         'Size (in)': size, 'Total ID': id, 'Fabricated ID': fab, 'Erected ID': erect,
         'Front Status': avail ? 'Front Available' : 'Hold',
@@ -380,7 +393,7 @@ function isNumericCol(h){
 function autoMap(){
   MAP={}; const used=new Set();
   // order: more specific fields first
-  const order=['front','scope','fab','erect','reason','status','subcon','iso','line','area','size'];
+  const order=['front','scope','fab','erect','reason','status','subcon','iso','line','unit','area','size'];
   for(const key of order){
     const f=FIELDS.find(x=>x.key===key); let best='', bestScore=0;
     for(const h of RAW.headers){
@@ -450,6 +463,7 @@ function rebuild(){
     let front = MAP.front ? (toNum(r[MAP.front])||0) : (status==='Front Available' ? scope : 0);
     return {
       _i:i, _r:r,
+      unit: MAP.unit ? String(r[MAP.unit]??'').trim()||'(blank)' : 'All',
       area: MAP.area ? String(r[MAP.area]??'').trim()||'(blank)' : 'All',
       subcon: MAP.subcon ? String(r[MAP.subcon]??'').trim()||'(blank)' : 'All',
       scope, front, hold: Math.max(scope-front,0),
@@ -475,15 +489,16 @@ function opts(sel, values, allLabel){
 }
 const uniq = (arr) => [...new Set(arr)].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));
 function fillFilters(){
-  opts($('#fArea'), uniq(DATA.map(d=>d.area)), 'All areas');
+  opts($('#fUnit'), uniq(DATA.map(d=>d.unit)), 'All units');
+  opts($('#fArea'), uniq(DATA.filter(d=>!$('#fUnit').value||d.unit===$('#fUnit').value).map(d=>d.area)), 'All areas');
   opts($('#fSub'), uniq(DATA.map(d=>d.subcon)), 'All agencies');
   opts($('#fStatus'), uniq(DATA.map(d=>d.status)), 'All');
   opts($('#fReason'), uniq(DATA.map(d=>d.reason).filter(Boolean)), 'All reasons');
-  $('#fArea').disabled=!MAP.area; $('#fSub').disabled=!MAP.subcon; $('#fReason').disabled=!MAP.reason;
+  $('#fUnit').disabled=!MAP.unit; $('#fArea').disabled=!MAP.area; $('#fSub').disabled=!MAP.subcon; $('#fReason').disabled=!MAP.reason;
 }
 function filtered(){
-  const a=$('#fArea').value, s=$('#fSub').value, st=$('#fStatus').value, rs=$('#fReason').value, q=$('#fSearch').value.trim().toLowerCase();
-  return DATA.filter(d=>(!a||d.area===a)&&(!s||d.subcon===s)&&(!st||d.status===st)&&(!rs||d.reason===rs)&&(!q||d.text.includes(q)));
+  const u=$('#fUnit').value, a=$('#fArea').value, s=$('#fSub').value, st=$('#fStatus').value, rs=$('#fReason').value, q=$('#fSearch').value.trim().toLowerCase();
+  return DATA.filter(d=>(!u||d.unit===u)&&(!a||d.area===a)&&(!s||d.subcon===s)&&(!st||d.status===st)&&(!rs||d.reason===rs)&&(!q||d.text.includes(q)));
 }
 function setMeasure(m, silent){
   if(m==='id' && !MAP.scope){ if(!silent) toast('No inch-dia column mapped — showing ISO count'); m='count'; }
@@ -555,6 +570,24 @@ const ds = (label, data, color, extra) => Object.assign({label, data, background
 function renderCharts(F){
   const unit = measure==='id' ? 'ID' : 'ISOs';
   const val = (d, part) => measure==='id' ? (part==='front'?d.front:part==='hold'?d.hold:d.scope) : (part==='front'?(d.status==='Front Available'?1:0):part==='hold'?(d.status==='Front Available'?0:1):1);
+  // 0. unit-wise
+  if(MAP.unit){
+    const units=uniq(F.map(d=>d.unit));
+    const av=units.map(u=>F.filter(d=>d.unit===u).reduce((s,d)=>s+val(d,'front'),0));
+    const ho=units.map(u=>F.filter(d=>d.unit===u).reduce((s,d)=>s+val(d,'hold'),0));
+    const o=baseOpts(false,unit,true);
+    o.plugins.tooltip.callbacks.footer = items => { const t=items.reduce((s,i)=>s+i.raw,0); return `Total: ${fmt1(t)} ${unit} · Available ${fmt1(pct(items[0].raw,t))}%`; };
+    drawChart('cUnit',{type:'bar',data:{labels:units,datasets:[ds('✔ Front available',av,css('--good'),{borderWidth:0,borderRadius:0}),ds('✖ Hold',ho,css('--critical'),{borderWidth:0,borderRadius:{topLeft:4,topRight:4}})]},options:o});
+    $('#uhint').textContent=`Front available vs hold (${unit}) and progress, by unit`;
+    const S=(arr,k)=>arr.reduce((a,d)=>a+d[k],0);
+    const hasId=!!MAP.scope;
+    let h=`<thead><tr><th>Unit</th><th class="num">ISOs</th>${hasId?'<th class="num">Scope ID</th><th class="num">Front avail. %</th>':'<th class="num">Front avail. %</th>'}${hasId&&MAP.fab?'<th class="num">Fab %</th>':''}${hasId&&MAP.erect?'<th class="num">Erect %</th><th class="num">Workable ID</th>':''}</tr></thead><tbody>`;
+    const row=(name,arr,bold)=>{ const sc=S(arr,'scope'), fr=S(arr,'front'); const ok=arr.filter(d=>d.status==='Front Available').length;
+      const wk=arr.reduce((a,d)=>a+Math.max(d.front-d.erect,0),0);
+      return `<tr${bold?' style="font-weight:700"':''}><td>${esc(name)}</td><td class="num">${fmt(arr.length)}</td>${hasId?`<td class="num">${fmt(sc)}</td><td class="num">${fmt1(pct(fr,sc))}%</td>`:`<td class="num">${fmt1(pct(ok,arr.length))}%</td>`}${hasId&&MAP.fab?`<td class="num">${fmt1(pct(S(arr,'fab'),sc))}%</td>`:''}${hasId&&MAP.erect?`<td class="num">${fmt1(pct(S(arr,'erect'),sc))}%</td><td class="num">${fmt(wk)}</td>`:''}</tr>`; };
+    h+=units.map(u=>row(u,F.filter(d=>d.unit===u))).join('')+row('Total',F,true)+'</tbody>';
+    $('#unitTable').innerHTML=h;
+  } else { drawChart('cUnit',null); $('#unitTable').innerHTML=''; }
   // 1. area front status
   if(MAP.area){
     const areas=uniq(F.map(d=>d.area));
@@ -682,8 +715,9 @@ $('#sheetSel').onchange=e=>{ if(WB) loadSheet(e.target.value,null); };
 $('#hdrRow').onchange=e=>{ if(WB) loadSheet($('#sheetSel').value, Math.max(0,(+e.target.value||1)-1)); };
 $('#okWords').onchange=$('#holdWords').onchange=()=>rebuild();
 ['#fArea','#fSub','#fStatus','#fReason'].forEach(id=>$(id).onchange=()=>{page=1; render();});
+$('#fUnit').onchange=()=>{ const a=$('#fArea').value; opts($('#fArea'), uniq(DATA.filter(d=>!$('#fUnit').value||d.unit===$('#fUnit').value).map(d=>d.area)), 'All areas'); if(a && ![...$('#fArea').options].some(o=>o.value===a)) $('#fArea').value=''; page=1; render(); };
 let st; $('#fSearch').oninput=()=>{ clearTimeout(st); st=setTimeout(()=>{page=1; render();},200); };
-$('#btnReset').onclick=()=>{ ['#fArea','#fSub','#fStatus','#fReason'].forEach(id=>$(id).value=''); $('#fSearch').value=''; page=1; render(); };
+$('#btnReset').onclick=()=>{ ['#fUnit','#fArea','#fSub','#fStatus','#fReason'].forEach(id=>$(id).value=''); fillFilters(); $('#fSearch').value=''; page=1; render(); };
 $('#measureSeg').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; setMeasure(b.dataset.m); render(); };
 ['#pvGroup','#pvVal','#pvSort','#pvTop'].forEach(id=>$(id).onchange=()=>renderPivot(filtered()));
 $('#pPrev').onclick=()=>{ if(page>1){page--; renderTable(filtered());} };
