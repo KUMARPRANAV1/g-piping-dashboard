@@ -29,6 +29,7 @@
   --shadow:none;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text-primary);font-size:14px;line-height:1.45}
 header{background:linear-gradient(120deg,#0e3d7e,#1b64be);color:#fff;padding:18px 28px 16px}
 :root[data-theme="dark"] header{background:linear-gradient(120deg,#0b2447,#123d73)}
@@ -102,6 +103,16 @@ tbody tr:hover{background:var(--accent-soft)}
 .pager{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--text-secondary)}
 .pivtbl{margin-top:10px;max-height:220px}
 footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px 0 30px}
+.databar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:9px 14px;font-size:13px;color:var(--text-secondary);margin-top:14px}
+.databar b{color:var(--text-primary)}
+#adminBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:13px}
+.linkbtn{border:0;background:none;color:var(--text-secondary);text-decoration:underline;padding:0;font-size:12px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.modal[hidden]{display:none}
+.mbox{background:var(--surface-1);color:var(--text-primary);border-radius:14px;max-width:480px;width:100%;padding:20px 22px;box-shadow:0 10px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:10px}
+.mbox h2{margin:0;font-size:17px}
+.mbox input[type=password]{width:100%;padding:9px 10px;font-size:14px}
+.mbox ol{margin:0;padding-left:18px;font-size:12.5px;color:var(--text-secondary)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#191919;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
 .toast.show{opacity:1}
 :root[data-theme="dark"] .toast{background:#efefef;color:#191919}
@@ -129,6 +140,12 @@ footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px
 <main>
   <!-- Upload -->
   <section class="card" id="uploadCard">
+    <div id="adminBar" hidden>
+      <span>🔓 Admin: <b id="adminName"></b></span>
+      <span style="flex:1;color:var(--text-secondary)">Load the Excel, check the dashboard below, then publish so everyone sees the new data.</span>
+      <button class="primary" id="btnPublish">⬆ Publish to website</button>
+      <button id="btnLogout">Log out</button>
+    </div>
     <div id="drop">
       <div class="ico">📊</div>
       <div class="txt">
@@ -154,6 +171,8 @@ footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px
       </div>
     </details>
   </section>
+
+  <div class="databar" id="dataBar" hidden></div>
 
   <!-- Filters -->
   <div class="filters" id="filters">
@@ -237,7 +256,27 @@ footer{color:var(--text-secondary);font-size:12px;text-align:center;padding:10px
     </div>
   </section>
 </main>
-<footer>AG Piping Front Analysis Dashboard · data stays in your browser · <span id="stamp"></span></footer>
+<footer>AG Piping Front Analysis Dashboard · <span id="stamp"></span> · <button class="linkbtn" id="btnAdmin">🔒 Admin login</button></footer>
+<div class="modal" id="loginModal" hidden>
+  <div class="mbox" role="dialog" aria-labelledby="loginTitle">
+    <h2 id="loginTitle">Admin login</h2>
+    <p class="hint" style="margin:0">Only people with write access to the GitHub repository can upload data. Paste your GitHub access token.</p>
+    <input type="password" id="tokIn" placeholder="github_pat_…" autocomplete="off">
+    <label style="font-size:13px"><input type="checkbox" id="tokRemember" checked> Remember on this computer</label>
+    <div id="loginErr" style="color:var(--critical-text);font-size:13px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button id="loginCancel">Cancel</button><button class="primary" id="loginGo">Log in</button>
+    </div>
+    <details><summary style="font-size:12.5px;cursor:pointer">How to create the token (one time)</summary>
+      <ol>
+        <li>On GitHub, open your profile picture → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+        <li>Repository access: <b>Only select repositories</b> → <b>g-piping-dashboard</b>.</li>
+        <li>Permissions → Repository → <b>Contents: Read and write</b>.</li>
+        <li>Generate, copy the token and paste it above.</li>
+      </ol>
+    </details>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -448,7 +487,8 @@ function buildMapUI(){
   $('#srcBadge').textContent = SOURCE;
   $('#fileInfo').textContent = SOURCE==='Sample data'
     ? 'Showing demo data. Drag & drop your .xlsx / .xls / .csv here, or choose a file. The file is read only in this browser and is not uploaded anywhere.'
-    : `Loaded ${SOURCE}. Open "Sheet & column mapping" below if anything looks wrong. Data stays on this computer.`;
+    : (ADMIN ? `Loaded ${SOURCE}. Check the dashboard, fix "Sheet & column mapping" if needed, then click "Publish to website".`
+             : `Loaded ${SOURCE}. Open "Sheet & column mapping" below if anything looks wrong. Data stays on this computer.`);
 }
 
 /* ---------- normalize ---------- */
@@ -760,6 +800,105 @@ if(framed){
   };
   new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 }
+/* ---------- shared data (GitHub) & admin ---------- */
+const REPO = {owner:'KUMARPRANAV1', repo:'g-piping-dashboard', branch:'main', path:'data.json'};
+const API = `https://api.github.com/repos/${REPO.owner}/${REPO.repo}`;
+let ADMIN = null;            // {login, token}
+const ghHead = t => ({Authorization:'Bearer '+t, Accept:'application/vnd.github+json'});
+const fmtDate = iso => { try{ return new Date(iso).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return iso; } };
+function setDataBar(meta){
+  const b=$('#dataBar'); b.hidden=false;
+  b.innerHTML = meta
+    ? `📄 Data: <b>${esc(meta.source)}</b>${meta.sheet?` · sheet ${esc(meta.sheet)}`:''} · last updated <b>${esc(fmtDate(meta.publishedAt))}</b> by ${esc(meta.publishedBy)}`
+    : `ℹ No project data has been published yet — showing sample data.`;
+}
+async function loadPublished(){
+  try{
+    const r = await fetch(REPO.path+'?v='+Date.now(), {cache:'no-store'});
+    if(!r.ok) return false;
+    const j = await r.json();
+    if(!j || !Array.isArray(j.headers) || !Array.isArray(j.rows)) return false;
+    RAW = {headers:j.headers, rows:j.rows.map(a=>Array.isArray(a)?Object.fromEntries(j.headers.map((h,i)=>[h,a[i]??''])):a)};
+    SOURCE = j.source||'Published data'; WB=null;
+    $('#sheetSel').innerHTML=`<option>${esc(j.sheet||'Published')}</option>`;
+    if(j.okWords) $('#okWords').value=j.okWords;
+    if(j.holdWords) $('#holdWords').value=j.holdWords;
+    autoMap();
+    if(j.map) FIELDS.forEach(f=>{ if(f.key in j.map) MAP[f.key] = RAW.headers.includes(j.map[f.key]) ? j.map[f.key] : ''; });
+    buildMapUI(); setMeasure(MAP.scope?'id':'count',true); rebuild();
+    setDataBar(j);
+    return true;
+  }catch(e){ console.warn('No published data', e); return false; }
+}
+async function ghLogin(token){
+  const r = await fetch(API, {headers:ghHead(token)});
+  if(r.status===401) throw new Error('This token is not valid or has expired.');
+  if(!r.ok) throw new Error('This token cannot open the g-piping-dashboard repository.');
+  const j = await r.json();
+  if(!j.permissions || !j.permissions.push) throw new Error('This GitHub account does not have write access to the repository, so it cannot upload.');
+  let login='admin'; try{ const u=await fetch('https://api.github.com/user',{headers:ghHead(token)}); if(u.ok) login=(await u.json()).login||login; }catch(e){}
+  return login;
+}
+function enterAdmin(login, token){
+  ADMIN={login, token};
+  $('#uploadCard').hidden=false; $('#adminBar').hidden=false; $('#adminName').textContent=login;
+  $('#btnAdmin').hidden=true;
+  buildMapUI();
+}
+function logout(){
+  ADMIN=null; store.set('agpf-gh-token','');
+  try{ localStorage.removeItem('agpf-gh-token'); }catch(e){}
+  $('#uploadCard').hidden=true; $('#adminBar').hidden=true; $('#btnAdmin').hidden=false;
+  toast('Logged out'); loadPublished().then(ok=>{ if(!ok){ loadSample(); setDataBar(null); } });
+}
+function b64utf8(str){
+  const bytes=new TextEncoder().encode(str); let bin='';
+  for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000));
+  return btoa(bin);
+}
+async function publish(){
+  if(!ADMIN) return;
+  if(SOURCE==='Sample data'){ toast('Load your Excel file first, then publish.'); return; }
+  const btn=$('#btnPublish'); btn.disabled=true; btn.textContent='Publishing…';
+  try{
+    const meta = {version:1, source:SOURCE, sheet:$('#sheetSel').value, publishedAt:new Date().toISOString(), publishedBy:ADMIN.login,
+      okWords:$('#okWords').value, holdWords:$('#holdWords').value, map:MAP,
+      headers:RAW.headers, rows:RAW.rows.map(r=>RAW.headers.map(h=>r[h]??''))};
+    const url = `${API}/contents/${REPO.path}`;
+    let sha;
+    const g = await fetch(`${url}?ref=${REPO.branch}`, {headers:ghHead(ADMIN.token), cache:'no-store'});
+    if(g.ok) sha=(await g.json()).sha; else if(g.status!==404) throw new Error('Could not reach GitHub ('+g.status+').');
+    const p = await fetch(url, {method:'PUT', headers:Object.assign({'Content-Type':'application/json'}, ghHead(ADMIN.token)),
+      body:JSON.stringify({message:`Update dashboard data: ${SOURCE} (by ${ADMIN.login})`, content:b64utf8(JSON.stringify(meta)), branch:REPO.branch, sha})});
+    if(!p.ok){
+      const e = await p.json().catch(()=>({}));
+      if(p.status===403 || p.status===404) throw new Error('The token has no "Contents: Read and write" permission for this repository.');
+      if(p.status===409) throw new Error('Someone else published at the same moment — please click Publish again.');
+      throw new Error(e.message || ('GitHub error '+p.status));
+    }
+    setDataBar(meta);
+    toast('Published ✔ Everyone will see the new data in about 1–2 minutes.');
+  }catch(err){ toast('Publish failed: '+err.message); console.error(err); }
+  finally{ btn.disabled=false; btn.textContent='⬆ Publish to website'; }
+}
+function openLogin(){ $('#loginErr').textContent=''; $('#tokIn').value=''; $('#loginModal').hidden=false; setTimeout(()=>$('#tokIn').focus(),50); }
+$('#btnAdmin').onclick=openLogin;
+$('#loginCancel').onclick=()=>{ $('#loginModal').hidden=true; };
+$('#loginModal').addEventListener('click',e=>{ if(e.target.id==='loginModal') $('#loginModal').hidden=true; });
+$('#tokIn').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#loginGo').click(); if(e.key==='Escape') $('#loginModal').hidden=true; });
+$('#loginGo').onclick=async()=>{
+  const t=$('#tokIn').value.trim(); if(!t){ $('#loginErr').textContent='Paste your token first.'; return; }
+  const b=$('#loginGo'); b.disabled=true; b.textContent='Checking…'; $('#loginErr').textContent='';
+  try{
+    const login=await ghLogin(t);
+    if($('#tokRemember').checked) store.set('agpf-gh-token', t);
+    $('#loginModal').hidden=true; enterAdmin(login,t); toast(`Welcome ${login} — you can now upload and publish.`);
+  }catch(err){ $('#loginErr').textContent=err.message; }
+  finally{ b.disabled=false; b.textContent='Log in'; }
+};
+$('#btnPublish').onclick=publish;
+$('#btnLogout').onclick=logout;
+
 (function init(){
   const t=store.get('agpf-theme');
   if(!framed){
@@ -769,7 +908,14 @@ if(framed){
   if(typeof Chart==='undefined' || typeof XLSX==='undefined'){ document.body.insertAdjacentHTML('afterbegin','<div style="background:#dc3c3d;color:#fff;padding:10px 20px">Could not load chart/Excel libraries — check the internet connection and reload.</div>'); return; }
   Chart.defaults.font.family='"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif';
   Chart.defaults.font.size=12;
-  loadSample();
+  if(framed){ $('#btnAdmin').hidden=true; loadSample(); return; }   // claude.ai preview: local upload only
+  // public website: viewers see published data; upload only for admins
+  $('#uploadCard').hidden=true;
+  loadPublished().then(async ok=>{
+    if(!ok){ loadSample(); setDataBar(null); }
+    const t=store.get('agpf-gh-token');
+    if(t){ try{ enterAdmin(await ghLogin(t), t); }catch(e){ store.set('agpf-gh-token',''); } }
+  });
 })();
 </script>
 </body>

@@ -2,15 +2,25 @@
 
 A single-page web dashboard for above-ground (AG) piping work-front analysis: front available vs hold, hold reasons, fabrication and erection progress, and the workable front balance by subcontractor.
 
-## How to use
+## Who can upload
 
-1. Open the website.
-2. Click **Choose Excel file** (or drag and drop) and select your `AG_PIPING_FRONT_ANALYSIS_DASHBOARD.xlsx`.
-3. The dashboard detects the sheet, the header row and the columns. If any column is wrong, open **Sheet & column mapping** and correct it.
-4. Use the filters (Unit, Area, Subcontractor, Status, Hold reason, Search) and switch between **Inch-dia** and **ISO count**.
-5. Export the filtered rows to CSV or Excel, or print or save the page as a PDF.
+- **Viewers** (anyone with the link) see the dashboard with the latest published data. They get no upload option.
+- **Admins** (only people with write access to this GitHub repo) click **🔒 Admin login** at the bottom of the page, paste their GitHub token, load the Excel and click **⬆ Publish to website**. The data is saved to `data.json` in this repo, and everyone sees it within 1–2 minutes.
 
-The Excel file is read **only in your browser**. Nothing is uploaded to any server.
+To allow exactly 2 people: the repo owner plus **one collaborator** (Settings → Collaborators → Add people). Nobody else can publish.
+
+### Admin token (one time per admin)
+GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token →
+Repository access: *Only select repositories* → `g-piping-dashboard` → Permissions → Repository → **Contents: Read and write** → Generate.
+
+## How to use (admin)
+
+1. Open the website and log in as admin.
+2. Click **Choose Excel file** and select `AG_PIPING_FRONT_ANALYSIS_DASHBOARD.xlsx`.
+3. The sheet, header row and columns are detected automatically. Fix anything wrong under **Sheet & column mapping**.
+4. Click **Publish to website**.
+
+> ⚠ `data.json` sits in the repo. If the repo is **public**, anyone on the internet can read that data.
 
 ## Columns it understands
 
